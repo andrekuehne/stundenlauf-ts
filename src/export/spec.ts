@@ -1,6 +1,10 @@
 export type ExportFormat = "pdf" | "xlsx";
 export type RowEligibility = "eligible_only" | "full_grid";
 export type TableLayout = "flat" | "laufuebersicht";
+export type PageOrientation = "portrait" | "landscape";
+
+/** Page orientation used by the GUI exports (PDF and Excel) unless the user picks another. */
+export const DEFAULT_EXPORT_ORIENTATION: PageOrientation = "landscape";
 export type ExportColumnId =
   | "platz"
   | "display_name"
@@ -111,7 +115,7 @@ export interface PdfLayoutOverrides {
 
 export interface PdfStyleSpec {
   readonly pageSize: "A4";
-  readonly orientation: "portrait" | "landscape";
+  readonly orientation: PageOrientation;
   readonly title: string;
   readonly subtitle: string;
   readonly repeatHeader: boolean;
@@ -243,7 +247,7 @@ export const PDF_LAYOUT_PRESETS: Record<
 
 export const PDF_LAYOUT_PRESET_LABELS_DE: Record<string, string> = {
   default: "Standard",
-  compact: "Kompakt (Hochformat, wenig Weißraum, kleine Schrift)",
+  compact: "Kompakt (wenig Weißraum, kleine Schrift)",
 };
 
 function ensureKnownPreset(preset: string | null): string | null {

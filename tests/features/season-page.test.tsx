@@ -10,6 +10,7 @@ import type {
   StandingsData,
 } from "@/api/contracts/index.ts";
 import { SeasonPage } from "@/features/season/SeasonPage.tsx";
+import { useExportPreferencesStore } from "@/stores/export-preferences.ts";
 
 const setSidebarControls = vi.fn();
 const setNavigationGuard = vi.fn();
@@ -91,6 +92,8 @@ vi.mock("react-router-dom", async () => {
 });
 
 beforeEach(() => {
+  localStorage.clear();
+  useExportPreferencesStore.setState({ orientation: "landscape" });
   // Reset this suite's owned mocks; setup owns the global console warning guard.
   setStatus.mockReset();
   setSidebarControls.mockReset();
@@ -295,7 +298,7 @@ describe("SeasonPage", () => {
     });
   });
 
-  it("runs season row exports with compact PDF default", async () => {
+  it("runs season row exports with compact PDF and landscape default", async () => {
     render(<SeasonPage />);
     await waitFor(() => {
       expect(screen.getAllByText("Saison 1").length).toBeGreaterThan(0);
@@ -303,22 +306,50 @@ describe("SeasonPage", () => {
 
     fireEvent.click(screen.getAllByRole("button", { name: "Excel" })[0] as HTMLButtonElement);
     await waitFor(() => {
-      expect(apiMock.runExportAction).toHaveBeenCalledWith("season-1", "export_excel");
+      expect(apiMock.runExportAction).toHaveBeenCalledWith("season-1", "export_excel", {
+        orientation: "landscape",
+      });
     });
 
     fireEvent.click(screen.getAllByRole("button", { name: "Kids Excel" })[0] as HTMLButtonElement);
     await waitFor(() => {
-      expect(apiMock.runExportAction).toHaveBeenCalledWith("season-1", "export_kids_excel");
+      expect(apiMock.runExportAction).toHaveBeenCalledWith("season-1", "export_kids_excel", {
+        orientation: "landscape",
+      });
     });
 
     fireEvent.click(screen.getAllByRole("button", { name: "PDF" })[0] as HTMLButtonElement);
     await waitFor(() => {
       expect(apiMock.runExportAction).toHaveBeenCalledWith("season-1", "export_pdf", {
         pdfLayoutPreset: "compact",
+        orientation: "landscape",
       });
     });
     await waitFor(() => {
       expect(setStatus).toHaveBeenCalledWith(expect.objectContaining({ source: "season" }));
+    });
+  });
+
+  it("applies the shared portrait toggle to all season row exports", async () => {
+    render(<SeasonPage />);
+    await waitFor(() => {
+      expect(screen.getAllByText("Saison 1").length).toBeGreaterThan(0);
+    });
+
+    fireEvent.click(screen.getByRole("radio", { name: "Hochformat" }));
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Excel" })[0] as HTMLButtonElement);
+    await waitFor(() => {
+      expect(apiMock.runExportAction).toHaveBeenCalledWith("season-1", "export_excel", {
+        orientation: "portrait",
+      });
+    });
+    fireEvent.click(screen.getAllByRole("button", { name: "PDF" })[0] as HTMLButtonElement);
+    await waitFor(() => {
+      expect(apiMock.runExportAction).toHaveBeenCalledWith("season-1", "export_pdf", {
+        pdfLayoutPreset: "compact",
+        orientation: "portrait",
+      });
     });
   });
 

@@ -1,13 +1,20 @@
 import type { SeasonState } from "@/domain/types.ts";
 import { splitCategoryKeysEinzelPaare, sortCategoryKeysForExport } from "./formatting.ts";
 import { effectiveCategoryKeys } from "./projection.ts";
-import { createExportSpec, normalizePdfLayoutPreset, type ExportSpec } from "./spec.ts";
+import {
+  createExportSpec,
+  DEFAULT_EXPORT_ORIENTATION,
+  normalizePdfLayoutPreset,
+  type ExportSpec,
+  type PageOrientation,
+} from "./spec.ts";
 
 export function buildLaufuebersichtGuiSpec(
   categories: readonly string[],
   options: {
     readonly sectionNumberStart: number;
     readonly layoutPreset?: string | null;
+    readonly orientation?: PageOrientation;
   },
 ): ExportSpec {
   const normalizedPreset = normalizePdfLayoutPreset(options.layoutPreset ?? "compact");
@@ -18,7 +25,7 @@ export function buildLaufuebersichtGuiSpec(
     rows: { eligibility: "eligible_only" },
     pdf: {
       pageSize: "A4",
-      orientation: normalizedPreset === "compact" ? "portrait" : "landscape",
+      orientation: options.orientation ?? DEFAULT_EXPORT_ORIENTATION,
       tableLayout: "laufuebersicht",
       pageBreakBeforeEachCategory: true,
       layoutPreset: normalizedPreset,
@@ -31,6 +38,7 @@ export function buildGuiLaufuebersichtDualSpecs(
   state: SeasonState,
   options: {
     readonly layoutPreset?: string | null;
+    readonly orientation?: PageOrientation;
   } = {},
 ): { einzel: ExportSpec | null; paare: ExportSpec | null } {
   const categoryKeys = sortCategoryKeysForExport(effectiveCategoryKeys(state));
@@ -44,6 +52,7 @@ export function buildGuiLaufuebersichtDualSpecs(
         ? buildLaufuebersichtGuiSpec(einzelKeys, {
             sectionNumberStart: 1,
             layoutPreset: options.layoutPreset,
+            orientation: options.orientation,
           })
         : null,
     paare:
@@ -51,6 +60,7 @@ export function buildGuiLaufuebersichtDualSpecs(
         ? buildLaufuebersichtGuiSpec(paareKeys, {
             sectionNumberStart: einzelKeys.length + 1,
             layoutPreset: options.layoutPreset,
+            orientation: options.orientation,
           })
         : null,
   };

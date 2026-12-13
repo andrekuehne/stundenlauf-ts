@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppApi, AppCommandResult, ShellData, StandingsData } from "@/api/contracts/index.ts";
 import { StandingsPage } from "@/features/standings/StandingsPage.tsx";
+import { useExportPreferencesStore } from "@/stores/export-preferences.ts";
 
 const setSidebarControls = vi.fn();
 const setNavigationGuard = vi.fn();
@@ -157,6 +158,8 @@ vi.mock("@/stores/standings.ts", () => ({
 }));
 
 beforeEach(() => {
+  localStorage.clear();
+  useExportPreferencesStore.setState({ orientation: "landscape" });
   shellData = {
     selectedSeasonId: "season-1",
     selectedSeasonLabel: "Saison 1",
@@ -271,7 +274,7 @@ describe("StandingsPage", () => {
     expect(within(excludedCard).getByText("1")).toBeInTheDocument();
   });
 
-  it("renders export buttons in main content and uses compact PDF preset", async () => {
+  it("renders export buttons in main content and uses compact landscape PDF by default", async () => {
     selectedCategoryKey = "half_hour:women";
     render(<StandingsPage />);
     await waitFor(() => {
@@ -283,11 +286,40 @@ describe("StandingsPage", () => {
     await waitFor(() => {
       expect(apiMock.runExportAction).toHaveBeenCalledWith("season-1", "export_pdf", {
         pdfLayoutPreset: "compact",
+        orientation: "landscape",
       });
     });
     await waitFor(() => {
       expect(setStatus).toHaveBeenCalledWith(expect.objectContaining({ source: "standings" }));
     });
+  });
+
+  it("passes the shared orientation toggle to exports and remembers it", async () => {
+    selectedCategoryKey = "half_hour:women";
+    render(<StandingsPage />);
+    await waitFor(() => {
+      expect(screen.getAllByText(/Anna Team/).length).toBeGreaterThan(0);
+    });
+
+    const toggle = screen.getByRole("radiogroup", { name: "Seitenformat" });
+    expect(within(toggle).getByRole("radio", { name: "Querformat" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    fireEvent.click(within(toggle).getByRole("radio", { name: "Hochformat" }));
+    expect(within(toggle).getByRole("radio", { name: "Hochformat" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "PDF exportieren" }));
+    await waitFor(() => {
+      expect(apiMock.runExportAction).toHaveBeenCalledWith("season-1", "export_pdf", {
+        pdfLayoutPreset: "compact",
+        orientation: "portrait",
+      });
+    });
+    expect(localStorage.getItem("stundenlauf.export-preferences")).toContain('"portrait"');
   });
 
   it("runs excel export from main content export controls", async () => {
@@ -310,7 +342,9 @@ describe("StandingsPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Excel exportieren" }));
 
     await waitFor(() => {
-      expect(apiMock.runExportAction).toHaveBeenCalledWith("season-1", "export_excel");
+      expect(apiMock.runExportAction).toHaveBeenCalledWith("season-1", "export_excel", {
+        orientation: "landscape",
+      });
     });
     await waitFor(() => {
       expect(setStatus).toHaveBeenCalledWith(expect.objectContaining({ source: "standings" }));

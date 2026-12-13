@@ -4,6 +4,7 @@ import { useAppApi } from "@/api/provider.tsx";
 import { useAppShellContext } from "@/app/shell-context.ts";
 import { STR } from "@/app/strings.ts";
 import { EmptyState } from "@/components/feedback/EmptyState.tsx";
+import { ExportOrientationToggle } from "@/components/forms/ExportOrientationToggle.tsx";
 import { CategoryChipsBar } from "@/features/shared/CategoryChipsBar.tsx";
 import { StandingsDetailTable } from "@/features/shared/StandingsDetailTable.tsx";
 import {
@@ -11,22 +12,10 @@ import {
   computeStandingsRaceColumnCount,
   STANDINGS_RACE_COLUMNS_WHEN_EMPTY,
 } from "@/features/shared/standingsRaceColumnLayout.ts";
+import { formatBerlinDateTime } from "@/lib/berlin-time.ts";
+import { useExportPreferencesStore } from "@/stores/export-preferences.ts";
 import { useStandingsStore } from "@/stores/standings.ts";
 import { useStatusStore } from "@/stores/status.ts";
-
-function formatLastUpdated(value: string): string {
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) {
-    return value;
-  }
-  return parsed.toLocaleString("de-DE", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
 
 export function StandingsPage() {
   const api = useAppApi();
@@ -96,19 +85,24 @@ export function StandingsPage() {
     [selectedRows],
   );
 
+  const exportOrientation = useExportPreferencesStore((state) => state.orientation);
+
   const handleExport = useCallback(
     async (seasonId: string, action: ExportActionDescriptor) => {
       const result =
         action.id === "export_pdf"
-          ? await api.runExportAction(seasonId, action.id, { pdfLayoutPreset: "compact" })
-          : await api.runExportAction(seasonId, action.id);
+          ? await api.runExportAction(seasonId, action.id, {
+              pdfLayoutPreset: "compact",
+              orientation: exportOrientation,
+            })
+          : await api.runExportAction(seasonId, action.id, { orientation: exportOrientation });
       setStatus({
         severity: result.severity,
         message: result.message,
         source: "standings",
       });
     },
-    [api, setStatus],
+    [api, exportOrientation, setStatus],
   );
 
   useLayoutEffect(() => {
@@ -118,7 +112,7 @@ export function StandingsPage() {
     };
   }, [setSidebarControls]);
 
-  const lastUpdatedFormatted = data ? formatLastUpdated(data.summary.lastUpdatedAt) : "";
+  const lastUpdatedFormatted = data ? formatBerlinDateTime(data.summary.lastUpdatedAt) : "";
   const importedRunsForCategory = selectedCategory?.importedRuns ?? 0;
 
   return (
@@ -175,6 +169,7 @@ export function StandingsPage() {
             />
 
             <div className="standings-overview__exports standings-overview__exports--divided">
+              <ExportOrientationToggle />
               {data.exportActions.map((action) => {
                 const isPdf = action.id === "export_pdf";
                 const exportClass = [

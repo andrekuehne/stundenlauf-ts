@@ -85,6 +85,14 @@ export interface ExportActionDescriptor {
   availability: "ready" | "planned";
 }
 
+export type ExportOrientation = "portrait" | "landscape";
+
+export interface ExportActionOptions {
+  pdfLayoutPreset?: "default" | "compact";
+  /** Page orientation shared by PDF and Excel exports; landscape when omitted. */
+  orientation?: ExportOrientation;
+}
+
 export interface StandingsData {
   seasonId: string;
   summary: StandingsSummary;
@@ -312,7 +320,7 @@ export interface AppApi {
   runExportAction(
     seasonId: string,
     actionId: ExportActionDescriptor["id"],
-    options?: { pdfLayoutPreset?: "default" | "compact" },
+    options?: ExportActionOptions,
   ): Promise<AppCommandResult>;
   setStandingsRowExcluded(
     seasonId: string,

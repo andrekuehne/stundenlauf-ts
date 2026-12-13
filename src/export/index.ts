@@ -9,6 +9,7 @@ export { buildGuiLaufuebersichtDualSpecs, buildLaufuebersichtGuiSpec } from "./g
 export {
   createExportSpec,
   createPdfStyleSpec,
+  DEFAULT_EXPORT_ORIENTATION,
   pdfLayoutPresetCatalog,
   normalizePdfLayoutPreset,
   resolvePdfLayoutOverrides,
@@ -19,6 +20,7 @@ export {
   type ExportFormat,
   type RowEligibility,
   type TableLayout,
+  type PageOrientation,
   type ExportColumnId,
   type ExportColumnPreset,
 } from "./spec.ts";

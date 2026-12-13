@@ -177,7 +177,15 @@ interface PdfStyleSpec {
 | Preset | Description |
 |---|---|
 | `default` | A4 landscape, standard margins and fonts |
-| `compact` | A4 portrait, tight margins (0.45 cm), small font (5 pt body), reduced padding |
+| `compact` | Tight margins (0.45 cm), small font (5 pt body), reduced padding; portrait unless an orientation is given |
+
+**Page orientation (GUI):** the Saison and Wertung views share one *Seitenformat* toggle
+(Querformat / Hochformat, default Querformat, remembered in `localStorage`). It is passed as
+`orientation` to `runExportAction` and applies to the Laufübersicht PDFs (compact preset), the
+Gesamtwertung workbook and the Kids workbook. On landscape pages the PDF keeps the compact fonts,
+spacing and colors and stretches the fixed numeric columns by the same factor as the content width,
+so the table keeps its portrait proportions. Excel sheets get A4 page setup with the chosen
+orientation, fitted to one page width.
 
 ### 4. Projection Layer (port of `projection.py`)
 
@@ -283,8 +291,13 @@ AutoTable configuration for the Laufübersicht layout:
 On every page (via `didDrawPage` hook):
 
 ```
-HSG Uni Greifswald Triathlon Laufgruppe - Saison 2025 - Stundenlauf - Männer - Export: 2025-06-15 14:30 UTC
+HSG Uni Greifswald Triathlon Laufgruppe - Saison 2025 - Stundenlauf - Männer - Export: 15.06.2025, 16:30 Uhr
 ```
+
+The export timestamp is Berlin local time (MEZ/MESZ), formatted German-style via
+`src/lib/berlin-time.ts`. One timestamp is taken per export action and shared by both PDFs. Excel
+workbooks show the same timestamp as a visible line (`Exportiert am: …`) one row below the last
+table of each sheet, written as text so Excel cannot shift it to UTC.
 
 Parts joined by " - ", each toggleable via `show*Footer` flags. Centered at bottom of page, Helvetica, 8 pt default.
 

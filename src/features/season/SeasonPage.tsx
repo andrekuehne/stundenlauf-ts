@@ -4,14 +4,10 @@ import type { SeasonListItem } from "@/api/contracts/index.ts";
 import { useAppApi } from "@/api/provider.tsx";
 import { useAppShellContext } from "@/app/shell-context.ts";
 import { STR } from "@/app/strings.ts";
+import { ExportOrientationToggle } from "@/components/forms/ExportOrientationToggle.tsx";
+import { formatBerlinDateTime } from "@/lib/berlin-time.ts";
+import { useExportPreferencesStore } from "@/stores/export-preferences.ts";
 import { useStatusStore } from "@/stores/status.ts";
-
-function formatDateTime(value: string): string {
-  return new Intl.DateTimeFormat("de-DE", {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(new Date(value));
-}
 
 function findMostRecentModification(seasons: SeasonListItem[]): SeasonListItem | null {
   const first = seasons[0];
@@ -127,14 +123,19 @@ export function SeasonPage() {
     [api, setStatus, shellData.selectedSeasonId],
   );
 
+  const exportOrientation = useExportPreferencesStore((state) => state.orientation);
+
   const handleExport = useCallback(
     async (seasonId: string, actionId: "export_excel" | "export_kids_excel" | "export_pdf") => {
       setActionSeasonId(seasonId);
       try {
         const result =
           actionId === "export_pdf"
-            ? await api.runExportAction(seasonId, actionId, { pdfLayoutPreset: "compact" })
-            : await api.runExportAction(seasonId, actionId);
+            ? await api.runExportAction(seasonId, actionId, {
+                pdfLayoutPreset: "compact",
+                orientation: exportOrientation,
+              })
+            : await api.runExportAction(seasonId, actionId, { orientation: exportOrientation });
         setStatus({
           severity: result.severity,
           message: result.message,
@@ -144,7 +145,7 @@ export function SeasonPage() {
         setActionSeasonId(null);
       }
     },
-    [api, setStatus],
+    [api, exportOrientation, setStatus],
   );
 
   const handleCreate = useCallback(async () => {
@@ -177,7 +178,7 @@ export function SeasonPage() {
 
   const activeSeasonLabel = activeSeason?.label ?? "—";
   const lastModifiedLabel = lastModifiedSeason
-    ? formatDateTime(lastModifiedSeason.lastModifiedAt)
+    ? formatBerlinDateTime(lastModifiedSeason.lastModifiedAt)
     : null;
 
   return (
@@ -255,6 +256,10 @@ export function SeasonPage() {
           </div>
         </div>
 
+        <div className="season-overview__export-settings">
+          <ExportOrientationToggle />
+        </div>
+
         <div className="table-wrap table-wrap--seasons">
           <table className="ui-table ui-table--seasons">
             <thead>
@@ -284,7 +289,7 @@ export function SeasonPage() {
                         {row.importedEvents}
                       </td>
                       <td className="ui-table__cell--right ui-table--seasons__numeric">
-                        {formatDateTime(row.lastModifiedAt)}
+                        {formatBerlinDateTime(row.lastModifiedAt)}
                       </td>
                       <td>
                         <div className="season-row-actions">
