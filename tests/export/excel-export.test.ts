@@ -200,4 +200,61 @@ describe("Excel Gesamtwertung export", () => {
     expect(worksheet.getCell("G5").value).toBe("5,762");
     expect(worksheet.getCell("H5").value).toBe("45");
   });
+
+  it("prints every sheet on A4 landscape by default, fitted to one page width", async () => {
+    const artifact = await exportGesamtwertungWorkbook(buildMixedState(), { seasonYear: 2026 });
+    const workbook = await loadWorkbook(artifact.blob);
+
+    for (const worksheet of workbook.worksheets) {
+      expect(worksheet.pageSetup).toMatchObject({
+        paperSize: 9,
+        orientation: "landscape",
+        fitToPage: true,
+        fitToWidth: 1,
+        fitToHeight: 0,
+      });
+    }
+  });
+
+  it("uses portrait page setup when requested", async () => {
+    const artifact = await exportGesamtwertungWorkbook(buildMixedState(), {
+      seasonYear: 2026,
+      orientation: "portrait",
+    });
+    const workbook = await loadWorkbook(artifact.blob);
+
+    expect(workbook.worksheets.map((sheet) => sheet.pageSetup.orientation)).toEqual([
+      "portrait",
+      "portrait",
+    ]);
+  });
+
+  it("adds a visible Berlin-time export timestamp below the last table of each sheet", async () => {
+    const artifact = await exportGesamtwertungWorkbook(buildMixedState(), {
+      seasonYear: 2026,
+      exportedAt: new Date("2026-07-01T12:05:00Z"),
+    });
+    const workbook = await loadWorkbook(artifact.blob);
+
+    for (const worksheet of workbook.worksheets) {
+      const lastRow = worksheet.lastRow;
+      if (!lastRow) {
+        throw new Error(`${worksheet.name} ist leer.`);
+      }
+      expect(lastRow.getCell(1).value).toBe("Exportiert am: 01.07.2026, 14:05 Uhr");
+      expect(worksheet.getRow(lastRow.number - 1).getCell(1).value).toBeNull();
+      expect(worksheet.getRow(lastRow.number - 2).getCell(1).value).not.toBeNull();
+    }
+  });
+
+  it("formats winter export timestamps in MEZ", async () => {
+    const artifact = await exportGesamtwertungWorkbook(buildMixedState(), {
+      seasonYear: 2026,
+      exportedAt: new Date("2026-12-31T23:30:00Z"),
+    });
+    const workbook = await loadWorkbook(artifact.blob);
+    const einzel = workbook.getWorksheet("Gesamtwertung_Einzel");
+
+    expect(einzel?.lastRow?.getCell(1).value).toBe("Exportiert am: 01.01.2027, 00:30 Uhr");
+  });
 });

@@ -17,7 +17,8 @@ import {
   type ExportSection,
 } from "./projection.ts";
 import { EXPORT_EMPTY_CELL } from "./formatting.ts";
-import type { ExportSpec } from "./spec.ts";
+import { DEFAULT_EXPORT_ORIENTATION, type ExportSpec, type PageOrientation } from "./spec.ts";
+import { formatExportTimestamp } from "@/lib/berlin-time.ts";
 
 const XLSX_MIME_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
@@ -31,6 +32,13 @@ const WHITE_FILL = "FFFFFFFF";
 const HEADER_RED = "FFC62828";
 const TITLE_BLUE = "FF1F1F1F";
 const BORDER_GREY = "FFBDBDBD";
+const TIMESTAMP_GREY = "FF616161";
+/**
+ * OOXML paper size id for A4. ExcelJS types it as an ambient const enum
+ * (`PaperSize.A4 = 9`), which `verbatimModuleSyntax` does not allow us to reference.
+ */
+// eslint-disable-next-line @typescript-eslint/no-unsafe-enum-assignment -- see comment above
+const PAPER_SIZE_A4: ExcelJS.PaperSize = 9;
 
 type Alignment = NonNullable<ExcelJS.Style["alignment"]>["horizontal"];
 
@@ -39,18 +47,30 @@ export interface ExcelExportArtifact {
   readonly blob: Blob;
 }
 
-interface ExcelExportOptions {
+interface ExcelSheetOptions {
+  /** Print orientation of every sheet; defaults to landscape. */
+  readonly orientation?: PageOrientation;
+  /** Moment of the export; defaults to now. Shown in Berlin time below the tables. */
+  readonly exportedAt?: Date;
+}
+
+interface ExcelExportOptions extends ExcelSheetOptions {
   readonly seasonYear: number;
   readonly filenameBase?: string;
   readonly layoutPreset?: string | null;
 }
 
-interface KidsExcelExportOptions {
+interface KidsExcelExportOptions extends ExcelSheetOptions {
   readonly seasonYear: number;
   readonly cutoffYear?: number;
   readonly filenameBase?: string;
   readonly layoutPreset?: string | null;
   readonly participationMergeStrategy?: KidsParticipationMergeStrategy;
+}
+
+interface SheetContext {
+  readonly orientation: PageOrientation;
+  readonly exportTimestamp: string;
 }
 
 interface KidsParticipationRow {
@@ -70,6 +90,48 @@ function toExcelSpec(spec: ExportSpec): ExportSpec {
       laufuebersichtShowCover: false,
     },
   };
+}
+
+function createWorkbook(exportedAt: Date): ExcelJS.Workbook {
+  const workbook = new ExcelJS.Workbook();
+  workbook.creator = "stundenlauf-ts";
+  workbook.created = exportedAt;
+  return workbook;
+}
+
+function sheetContext(options: ExcelSheetOptions, exportedAt: Date): SheetContext {
+  return {
+    orientation: options.orientation ?? DEFAULT_EXPORT_ORIENTATION,
+    exportTimestamp: formatExportTimestamp(exportedAt),
+  };
+}
+
+function applyPageSetup(
+  worksheet: ExcelJS.Worksheet,
+  orientation: PageOrientation,
+  printTitlesRow?: string,
+): void {
+  worksheet.pageSetup = {
+    ...worksheet.pageSetup,
+    paperSize: PAPER_SIZE_A4,
+    orientation,
+    fitToPage: true,
+    fitToWidth: 1,
+    fitToHeight: 0,
+    ...(printTitlesRow ? { printTitlesRow } : {}),
+  };
+}
+
+/** Visible "Exportiert am" line, written as text so Excel cannot shift it to UTC. */
+function renderExportTimestampRow(
+  worksheet: ExcelJS.Worksheet,
+  rowIndex: number,
+  exportTimestamp: string,
+): void {
+  const cell = worksheet.getCell(rowIndex, 1);
+  cell.value = `Exportiert am: ${exportTimestamp}`;
+  cell.font = { italic: true, size: 9, color: styleColor(TIMESTAMP_GREY) };
+  cell.alignment = { horizontal: "left", vertical: "middle" };
 }
 
 function excelFilename(baseName: string): string {
@@ -592,24 +654,28 @@ function buildWorkbookSheet(
   workbook: ExcelJS.Workbook,
   sheetName: string,
   sections: readonly ExportSection[],
+  context: SheetContext,
 ): void {
   const worksheet = workbook.addWorksheet(sheetName);
+  applyPageSetup(worksheet, context.orientation);
   const sheetColumnCount = maxColumnCount(sections);
   applySheetColumnWidths(worksheet, sections, sheetColumnCount);
 
   if (sections.length === 0) {
     worksheet.getCell("A1").value = "Keine Läufe in dieser Exportgruppe vorhanden.";
     worksheet.getCell("A1").font = { italic: true, size: 10 };
+    renderExportTimestampRow(worksheet, 3, context.exportTimestamp);
     return;
   }
 
-  let currentRow = 1;
+  let nextFreeRow = 1;
   sections.forEach((section, index) => {
-    currentRow = renderSection(worksheet, section, currentRow, sheetColumnCount);
+    nextFreeRow = renderSection(worksheet, section, nextFreeRow, sheetColumnCount);
     if (index < sections.length - 1) {
-      currentRow += 2;
+      nextFreeRow += 2;
     }
   });
+  renderExportTimestampRow(worksheet, nextFreeRow + 1, context.exportTimestamp);
 }
 
 function writeBufferToBlob(buffer: ArrayBuffer | Uint8Array): Blob {
@@ -840,6 +906,7 @@ function renderKidsWorksheet(
   seasonYear: number,
   raceNos: readonly number[],
   rows: readonly KidsParticipationRow[],
+  exportTimestamp: string,
 ): void {
   const headers = [
     "Name",
@@ -883,18 +950,20 @@ function renderKidsWorksheet(
       );
     });
   });
+  renderExportTimestampRow(worksheet, rows.length + 4, exportTimestamp);
 }
 
 export async function renderExcelBlob(
   state: SeasonState,
   spec: ExportSpec,
-  options: { seasonYear: number },
+  options: { seasonYear: number } & ExcelSheetOptions,
 ): Promise<Blob> {
-  const workbook = new ExcelJS.Workbook();
-  workbook.creator = "stundenlauf-ts";
-  workbook.created = new Date();
-  const sections = buildExportSections(state, toExcelSpec(spec), options);
-  buildWorkbookSheet(workbook, EXCEL_SHEET_EINZEL, sections);
+  const exportedAt = options.exportedAt ?? new Date();
+  const workbook = createWorkbook(exportedAt);
+  const sections = buildExportSections(state, toExcelSpec(spec), {
+    seasonYear: options.seasonYear,
+  });
+  buildWorkbookSheet(workbook, EXCEL_SHEET_EINZEL, sections, sheetContext(options, exportedAt));
   const buffer = await workbook.xlsx.writeBuffer();
   return writeBufferToBlob(buffer);
 }
@@ -903,9 +972,9 @@ export async function exportGesamtwertungWorkbook(
   state: SeasonState,
   options: ExcelExportOptions,
 ): Promise<ExcelExportArtifact> {
-  const workbook = new ExcelJS.Workbook();
-  workbook.creator = "stundenlauf-ts";
-  workbook.created = new Date();
+  const exportedAt = options.exportedAt ?? new Date();
+  const workbook = createWorkbook(exportedAt);
+  const context = sheetContext(options, exportedAt);
 
   const specs = buildGuiLaufuebersichtDualSpecs(state, {
     layoutPreset: options.layoutPreset,
@@ -921,8 +990,8 @@ export async function exportGesamtwertungWorkbook(
       })
     : [];
 
-  buildWorkbookSheet(workbook, EXCEL_SHEET_EINZEL, einzelSections);
-  buildWorkbookSheet(workbook, EXCEL_SHEET_PAARE, paareSections);
+  buildWorkbookSheet(workbook, EXCEL_SHEET_EINZEL, einzelSections, context);
+  buildWorkbookSheet(workbook, EXCEL_SHEET_PAARE, paareSections, context);
 
   const buffer = await workbook.xlsx.writeBuffer();
   return {
@@ -935,9 +1004,9 @@ export async function exportKidsParticipationWorkbook(
   state: SeasonState,
   options: KidsExcelExportOptions,
 ): Promise<ExcelExportArtifact> {
-  const workbook = new ExcelJS.Workbook();
-  workbook.creator = "stundenlauf-ts";
-  workbook.created = new Date();
+  const exportedAt = options.exportedAt ?? new Date();
+  const workbook = createWorkbook(exportedAt);
+  const context = sheetContext(options, exportedAt);
 
   const cutoffYear = options.cutoffYear ?? options.seasonYear - 12;
   const sections = buildLaufuebersichtSections(state, options);
@@ -947,15 +1016,8 @@ export async function exportKidsParticipationWorkbook(
     options.participationMergeStrategy ?? "strict_name_yob",
   );
   const worksheet = workbook.addWorksheet(EXCEL_SHEET_KIDS);
-  worksheet.pageSetup = {
-    ...worksheet.pageSetup,
-    orientation: "landscape",
-    fitToPage: true,
-    fitToWidth: 1,
-    fitToHeight: 0,
-    printTitlesRow: "1:2",
-  };
-  renderKidsWorksheet(worksheet, options.seasonYear, raceNos, rows);
+  applyPageSetup(worksheet, context.orientation, "1:2");
+  renderKidsWorksheet(worksheet, options.seasonYear, raceNos, rows, context.exportTimestamp);
 
   const buffer = await workbook.xlsx.writeBuffer();
   return {

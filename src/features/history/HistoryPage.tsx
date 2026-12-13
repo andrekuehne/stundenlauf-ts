@@ -6,16 +6,10 @@ import { STR } from "@/app/strings.ts";
 import { EmptyState } from "@/components/feedback/EmptyState.tsx";
 import { PageHeader } from "@/components/layout/PageHeader.tsx";
 import { DataTable, type DataTableColumn } from "@/components/tables/DataTable.tsx";
+import { formatBerlinDateTime } from "@/lib/berlin-time.ts";
 import { useStatusStore } from "@/stores/status.ts";
 
 type ConfirmDialogState = { batch: ImportBatchSummary };
-
-function formatDateTime(value: string): string {
-  return new Intl.DateTimeFormat("de-DE", {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(new Date(value));
-}
 
 export function HistoryPage() {
   const api = useAppApi();
@@ -74,7 +68,7 @@ export function HistoryPage() {
       {
         key: "importedAt",
         header: STR.views.history.importedAt,
-        cell: (row) => formatDateTime(row.recordedAt),
+        cell: (row) => formatBerlinDateTime(row.recordedAt),
       },
       {
         key: "actions",
@@ -143,7 +137,8 @@ export function HistoryPage() {
                 </strong>
               </p>
               <p className="surface-card__note">
-                {STR.views.history.importedAt}: {formatDateTime(confirmDialog.batch.recordedAt)}
+                {STR.views.history.importedAt}:{" "}
+                {formatBerlinDateTime(confirmDialog.batch.recordedAt)}
               </p>
             </div>
             <div className="confirm-modal__actions">

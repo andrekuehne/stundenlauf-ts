@@ -21,8 +21,14 @@ import {
   type ExportSection,
   type RowRule,
 } from "./projection.ts";
-import { resolvedLaufuebersichtNotice, type ExportSpec, type PdfStyleSpec } from "./spec.ts";
+import {
+  resolvedLaufuebersichtNotice,
+  type ExportSpec,
+  type PageOrientation,
+  type PdfStyleSpec,
+} from "./spec.ts";
 import type { SeasonState } from "@/domain/types.ts";
+import { formatExportTimestamp } from "@/lib/berlin-time.ts";
 
 type AutoTableCellInput =
   | string
@@ -41,15 +47,10 @@ function rgbTuple(color: RgbColor): [number, number, number] {
   return [color.r, color.g, color.b];
 }
 
-function nowExportTimestamp(): string {
-  const now = new Date();
-  const year = now.getUTCFullYear();
-  const month = String(now.getUTCMonth() + 1).padStart(2, "0");
-  const day = String(now.getUTCDate()).padStart(2, "0");
-  const hour = String(now.getUTCHours()).padStart(2, "0");
-  const minute = String(now.getUTCMinutes()).padStart(2, "0");
-  return `${year}-${month}-${day} ${hour}:${minute} UTC`;
-}
+/** Short side of an A4 page; the layout tokens are tuned for this content width. */
+const A4_SHORT_SIDE_CM = 21.0;
+/** Name/club columns keep at least this width when fixed columns are stretched. */
+const MIN_FLEXIBLE_WIDTH_WHEN_STRETCHING_CM = 4;
 
 function createDocument(pdf: PdfStyleSpec): jsPDF {
   return new jsPDF({
@@ -95,6 +96,20 @@ function tableColumnWidths(
     widths[index] = resolved;
     fixed += resolved;
   });
+  // On pages wider than A4 portrait (landscape), stretch the fixed columns by the same
+  // factor as the content width, so the table keeps its portrait proportions instead of
+  // handing all extra space to the name/club columns. Fonts and spacing stay unchanged.
+  const referenceAvailable = A4_SHORT_SIDE_CM - tokens.marginLeftCm - tokens.marginRightCm;
+  if (fixed > 0 && available > referenceAvailable) {
+    const fullStretch = available / referenceAvailable;
+    const keepFlexibleReadable =
+      (available - flexible.length * MIN_FLEXIBLE_WIDTH_WHEN_STRETCHING_CM) / fixed;
+    const stretch = Math.max(1, Math.min(fullStretch, keepFlexibleReadable));
+    for (let index = 0; index < widths.length; index += 1) {
+      widths[index] = (widths[index] ?? 0) * stretch;
+    }
+    fixed *= stretch;
+  }
   const flexibleWidth =
     flexible.length > 0 ? Math.max((available - fixed) / flexible.length, 1.2) : 0;
   for (const index of flexible) {
@@ -526,11 +541,13 @@ export function renderPdfBlob(
   spec: ExportSpec,
   options: {
     readonly seasonYear: number;
+    /** Moment of the export; defaults to now. Shown in Berlin time in the footer. */
+    readonly exportedAt?: Date;
   },
 ): Blob {
   const sections = buildExportSections(state, spec, { seasonYear: options.seasonYear });
   const doc = createDocument(spec.pdf);
-  const exportTimestamp = nowExportTimestamp();
+  const exportTimestamp = formatExportTimestamp(options.exportedAt ?? new Date());
 
   sections.forEach((section, index) => {
     if (index > 0 && spec.pdf.pageBreakBeforeEachCategory) {
@@ -563,22 +580,29 @@ export function exportLaufuebersichtDualPdfs(
     readonly seasonYear: number;
     readonly filenameBase: string;
     readonly layoutPreset?: string | null;
+    readonly orientation?: PageOrientation;
+    readonly exportedAt?: Date;
   },
 ): PdfExportArtifact[] {
   const specs = buildGuiLaufuebersichtDualSpecs(state, {
     layoutPreset: options.layoutPreset,
+    orientation: options.orientation,
   });
+  const renderOptions = {
+    seasonYear: options.seasonYear,
+    exportedAt: options.exportedAt ?? new Date(),
+  };
   const artifacts: PdfExportArtifact[] = [];
   if (specs.einzel) {
     artifacts.push({
       filename: `${options.filenameBase}_einzel.pdf`,
-      blob: renderPdfBlob(state, specs.einzel, { seasonYear: options.seasonYear }),
+      blob: renderPdfBlob(state, specs.einzel, renderOptions),
     });
   }
   if (specs.paare) {
     artifacts.push({
       filename: `${options.filenameBase}_paare.pdf`,
-      blob: renderPdfBlob(state, specs.paare, { seasonYear: options.seasonYear }),
+      blob: renderPdfBlob(state, specs.paare, renderOptions),
     });
   }
   if (artifacts.length === 0) {

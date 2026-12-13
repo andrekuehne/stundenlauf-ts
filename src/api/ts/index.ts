@@ -21,6 +21,7 @@ import { defaultMatchingConfig } from "@/matching/config.ts";
 import { alignCoupleMembersForDisplay } from "@/matching/review-display.ts";
 import { canonicalizeClub, canonicalizePersonNames } from "@/domain/person-identity.ts";
 import { resolveSeasonYear } from "@/domain/season-year.ts";
+import { formatBerlinDate } from "@/lib/berlin-time.ts";
 import { splitDisplayNameParts } from "@/lib/normalization.ts";
 import { triggerDownload } from "@/portability/download.ts";
 import { computeStandings } from "@/ranking/index.ts";
@@ -29,6 +30,7 @@ import { getSeasonRepository, type SeasonRepository } from "@/services/season-re
 import type {
   AppApi,
   AppCommandResult,
+  ExportActionOptions,
   HistoryData,
   HistoryHardResetInput,
   HistoryPreviewInput,
@@ -139,11 +141,7 @@ function asWarn(message: string): AppCommandResult {
 }
 
 function formatDateLabel(value: string): string {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) {
-    return value;
-  }
-  return new Intl.DateTimeFormat("de-DE").format(date);
+  return formatBerlinDate(value);
 }
 
 function categoryLabel(category: RaceCategory): string {
@@ -979,10 +977,12 @@ class TsAppApi implements AppApi {
   async runExportAction(
     seasonId: string,
     actionId: "export_pdf" | "export_excel" | "export_kids_excel",
-    options?: { pdfLayoutPreset?: "default" | "compact" },
+    options?: ExportActionOptions,
   ) {
     const snapshot = await this.loadSnapshot(seasonId);
     const seasonYear = resolveSeasonYear(snapshot.descriptor.label, snapshot.descriptor.created_at);
+    const orientation = options?.orientation ?? "landscape";
+    const exportedAt = new Date();
     if (actionId === "export_pdf") {
       const { exportLaufuebersichtDualPdfs } = await import("@/export/pdf.ts");
       const layoutPreset = options?.pdfLayoutPreset ?? "compact";
@@ -990,6 +990,8 @@ class TsAppApi implements AppApi {
         seasonYear,
         filenameBase: `stundenlauf-${seasonYear}-laufuebersicht`,
         layoutPreset,
+        orientation,
+        exportedAt,
       });
       for (const artifact of artifacts) {
         triggerDownload(artifact.blob, artifact.filename);
@@ -1003,6 +1005,8 @@ class TsAppApi implements AppApi {
         seasonYear,
         cutoffYear: seasonYear - 12,
         filenameBase: `stundenlauf-${seasonYear}-kids`,
+        orientation,
+        exportedAt,
       });
       triggerDownload(artifact.blob, artifact.filename);
       return asSuccess(`Kids Excel-Export "${artifact.filename}" wurde erstellt.`);
@@ -1012,6 +1016,8 @@ class TsAppApi implements AppApi {
     const artifact = await exportGesamtwertungWorkbook(snapshot.state, {
       seasonYear,
       filenameBase: `stundenlauf-${seasonYear}-ergebnisse`,
+      orientation,
+      exportedAt,
     });
     triggerDownload(artifact.blob, artifact.filename);
     return asSuccess(`Excel-Export "${artifact.filename}" wurde erstellt.`);

@@ -415,7 +415,7 @@ describe("PDF export", () => {
     expect(paareText).toContain("2. Stundenlauf - Paare Männer");
   });
 
-  it("defaults dual export to compact portrait layout", async () => {
+  it("defaults dual export to compact landscape layout", async () => {
     const state = buildMixedState();
     const artifacts = exportLaufuebersichtDualPdfs(state, {
       seasonYear: 2026,
@@ -423,7 +423,32 @@ describe("PDF export", () => {
     });
 
     expect(artifacts).toHaveLength(2);
+    expect(await pdfOrientation(artifacts[0]!.blob)).toBe("landscape");
+    expect(await pdfOrientation(artifacts[1]!.blob)).toBe("landscape");
+  });
+
+  it("renders the dual export in portrait when requested", async () => {
+    const artifacts = exportLaufuebersichtDualPdfs(buildMixedState(), {
+      seasonYear: 2026,
+      filenameBase: "report",
+      orientation: "portrait",
+    });
+
     expect(await pdfOrientation(artifacts[0]!.blob)).toBe("portrait");
     expect(await pdfOrientation(artifacts[1]!.blob)).toBe("portrait");
+  });
+
+  it("prints the same Berlin-time export timestamp in the footer of both PDFs", async () => {
+    const artifacts = exportLaufuebersichtDualPdfs(buildMixedState(), {
+      seasonYear: 2026,
+      filenameBase: "report",
+      exportedAt: new Date("2026-07-01T22:05:00Z"),
+    });
+
+    for (const artifact of artifacts) {
+      const text = await decodePdfText(artifact.blob);
+      expect(text).toContain("Export: 02.07.2026, 00:05 Uhr");
+      expect(text).not.toContain("UTC");
+    }
   });
 });

@@ -2,6 +2,7 @@ import type {
   AppApi,
   AppCommandResult,
   CreateSeasonInput,
+  ExportActionOptions,
   HistoryData,
   HistoryHardResetInput,
   HistoryPreviewInput,
@@ -21,6 +22,7 @@ import type {
   StandingsRowIdentity,
   StandingsRowIdentityCorrectionInput,
 } from "../contracts/index.ts";
+import { formatBerlinDate } from "@/lib/berlin-time.ts";
 
 type MockSeasonRecord = SeasonListItem & {
   standings: StandingsData;
@@ -819,7 +821,7 @@ function upsertImportedRun(
   const nextEntry = {
     raceLabel,
     categoryLabel,
-    dateLabel: new Date().toLocaleDateString("de-DE"),
+    dateLabel: formatBerlinDate(new Date()),
     sourceLabel: fileName,
     entries: 24,
   };
@@ -985,7 +987,7 @@ class MockAppApi implements AppApi {
   runExportAction(
     seasonId: string,
     actionId: "export_pdf" | "export_excel" | "export_kids_excel",
-    options?: { pdfLayoutPreset?: "default" | "compact" },
+    options?: ExportActionOptions,
   ) {
     const season = this.seasons.find((entry) => entry.seasonId === seasonId);
     if (!season) {
@@ -998,8 +1000,12 @@ class MockAppApi implements AppApi {
         : actionId === "export_kids_excel"
           ? "Kids Excel-Export"
           : "Excel-Export";
+    const orientationLabel =
+      (options?.orientation ?? "landscape") === "landscape" ? "Querformat" : "Hochformat";
     const layoutSuffix =
-      actionId === "export_pdf" ? ` (${options?.pdfLayoutPreset ?? "compact"})` : "";
+      actionId === "export_pdf"
+        ? ` (${options?.pdfLayoutPreset ?? "compact"}, ${orientationLabel})`
+        : ` (${orientationLabel})`;
     return Promise.resolve({
       severity: "success",
       message: `${label}${layoutSuffix} für "${season.label}" wurde im Mock-Modus ausgelöst.`,

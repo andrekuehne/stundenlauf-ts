@@ -439,6 +439,11 @@ export const STR = {
     absorbed: "Aufzulösendes Team",
     help: "Alle übertragbaren Einträge werden vom aufzulösenden Team zum Ziel-Team verschoben.",
   },
+  exportOrientation: {
+    label: "Seitenformat",
+    landscape: "Querformat",
+    portrait: "Hochformat",
+  },
   confidence: {
     high: "hoch",
     medium: "mittel",

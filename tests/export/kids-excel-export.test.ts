@@ -295,12 +295,31 @@ describe("Kids Excel participation export", () => {
     const worksheet = workbook.getWorksheet("Kids_Teilnahme");
 
     expect(worksheet?.pageSetup).toMatchObject({
+      paperSize: 9,
       orientation: "landscape",
       fitToPage: true,
       fitToWidth: 1,
       fitToHeight: 0,
       printTitlesRow: "1:2",
     });
+  });
+
+  it("follows the requested orientation and adds the export timestamp below the table", async () => {
+    const artifact = await exportKidsParticipationWorkbook(buildKidsState(), {
+      seasonYear: 2026,
+      cutoffYear: 2014,
+      orientation: "portrait",
+      exportedAt: new Date("2026-12-13T13:30:00Z"),
+    });
+    const workbook = await loadWorkbook(artifact.blob);
+    const worksheet = workbook.getWorksheet("Kids_Teilnahme");
+
+    expect(worksheet?.pageSetup).toMatchObject({
+      orientation: "portrait",
+      printTitlesRow: "1:2",
+    });
+    expect(worksheet?.getCell("A5").value).toBeNull();
+    expect(worksheet?.getCell("A6").value).toBe("Exportiert am: 13.12.2026, 14:30 Uhr");
   });
 
   it("renders children only with participation markers across singles and split doubles", async () => {
