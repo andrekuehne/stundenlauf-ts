@@ -234,7 +234,6 @@ export function SeasonPage() {
             <p>{STR.views.season.existingSeasonsDescription}</p>
           </div>
           <div className="surface-card__actions">
-            <ExportOrientationToggle />
             <button
               type="button"
               className="button button--primary"
@@ -255,6 +254,10 @@ export function SeasonPage() {
               {STR.views.season.importAction}
             </button>
           </div>
+        </div>
+
+        <div className="season-overview__export-settings">
+          <ExportOrientationToggle />
         </div>
 
         <div className="table-wrap table-wrap--seasons">
